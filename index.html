@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DEVIS PRIMEE TECH DEAL PURGE</title>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.6.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.6.0/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.6.0/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.6.0/firebase-storage.js"></script>
+
+<!-- CSS -->
+<style>
+body { 
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; 
+  background:#efefef; 
+  margin:0; 
+  padding:0; 
+}
+header { background:#E60023; color:white; padding:15px; display:flex; justify-content:space-between; align-items:center; }
+header h1 { margin:0; font-size:1.5rem; }
+input, button, textarea, select { padding:10px; margin:5px 0; width:100%; border-radius:5px; border:1px solid #ccc; }
+textarea { resize:none; }
+#main-section { display:grid; grid-template-columns:250px 1fr; gap:20px; padding:20px; }
+.sidebar { background:white; padding:15px; border-radius:12px; }
+.sidebar button { width:100%; margin-top:10px; padding:10px; border:none; border-radius:5px; background:#E60023; color:white; cursor:pointer; }
+.feed { display:grid; grid-template-columns: repeat(auto-fill, minmax(250px,1fr)); gap:20px; }
+.post { background:white; border-radius:12px; padding:15px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+.post img { width:100%; border-radius:12px; margin-top:10px; }
+.post-header { display:flex; align-items:center; gap:10px; flex-wrap: wrap; }
+.post-header img { width:40px; height:40px; border-radius:50%; }
+.post-actions { display:flex; gap:10px; margin-top:10px; flex-wrap: wrap; }
+.post-actions button { cursor:pointer; border:none; background:none; color:#E60023; font-weight:bold; }
+.comment { display:flex; gap:10px; margin-top:5px; }
+.comment img { width:30px; height:30px; border-radius:50%; }
+.hidden { display:none; }
+#auth-section { padding:20px; max-width:400px; margin:auto; }
+label { font-weight:bold; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>TechBoy Davis Primi</h1>
+  <button id="logoutBtn" class="hidden" onclick="logout()">Déconnexion</button>
+</header>
+
+<!-- Auth -->
+<div id="auth-section">
+  <h2>Créer un compte</h2>
+  <input type="text" id="name" placeholder="Nom complet">
+  <input type="email" id="email" placeholder="Email">
+  <input type="password" id="password" placeholder="Mot de passe">
+  <input type="file" id="profilePic">
+  
+  <label for="status">Statut WhatsApp obligatoire :</label>
+  <select id="status" required>
+    <option value="" disabled selected>Choisis ton statut</option>
+    <option value="PURGEUR">PURGEUR</option>
+    <option value="ANTI PURGEUR">ANTI PURGEUR</option>
+    <option value="ORGANISATION D'ORDRE">ORGANISATION D'ORDRE</option>
+  </select>
+
+  <button onclick="signup()">S'inscrire</button>
+  <hr>
+  <h2>Ou se connecter</h2>
+  <input type="email" id="loginEmail" placeholder="Email">
+  <input type="password" id="loginPassword" placeholder="Mot de passe">
+  <button onclick="login()">Se connecter</button>
+</div>
+
+<!-- Main site -->
+<div id="main-section" class="hidden">
+  <div class="sidebar">
+    <h3>Menu</h3>
+    <button onclick="showFeed()">Feed</button>
+    <button onclick="showProfile()">Profil</button>
+  </div>
+
+  <div class="feed" id="feed-section">
+    <div id="post-creator">
+      <textarea id="postContent" placeholder="Écris ton post avec tous les emojis ici…"></textarea>
+      <input type="file" id="postImage">
+      <button onclick="createPost()">Publier</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Firebase config
+  const firebaseConfig = {
+    apiKey: "VOTRE_API_KEY",
+    authDomain: "VOTRE_PROJECT_ID.firebaseapp.com",
+    projectId: "VOTRE_PROJECT_ID",
+    storageBucket: "VOTRE_PROJECT_ID.appspot.com",
+    messagingSenderId: "VOTRE_SENDER_ID",
+    appId: "VOTRE_APP_ID"
+  };
+  const app = firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+  const storage = firebase.storage();
+
+  let currentUser = { uid:'', name:'', photoURL:'', status:'' };
+
+  // Inscription
+  async function signup() {
+    const name = document.getElementById('name').value;
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+    const file = document.getElementById('profilePic').files[0];
+    const status = document.getElementById('status').value;
+    if(!name||!email||!password||!file||!status){ 
+      alert('Tous les champs sont obligatoires !'); 
+      return; 
+    }
+
+    try {
+      const userCredential = await auth.createUserWithEmailAndPassword(email,password);
+      const user = userCredential.user;
+      const storageRef = storage.ref('profiles/'+file.name);
+      await storageRef.put(file);
+      const photoURL = await storageRef.getDownloadURL();
+      currentUser = { uid:user.uid, name, photoURL, status };
+      await db.collection('users').doc(user.uid).set({ name, photoURL, followers:0, status });
+      document.getElementById('auth-section').classList.add('hidden');
+      document.getElementById('main-section').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      alert('Compte créé avec succès !');
+    } catch(err){ alert(err.message); }
+  }
+
+  // Connexion
+  async function login() {
+    const email = document.getElementById('loginEmail').value;
+    const password = document.getElementById('loginPassword').value;
+    try {
+      const userCredential = await auth.signInWithEmailAndPassword(email,password);
+      const user = userCredential.user;
+      const doc = await db.collection('users').doc(user.uid).get();
+      currentUser = { uid:user.uid, name:doc.data().name, photoURL:doc.data().photoURL, status:doc.data().status };
+      document.getElementById('auth-section').classList.add('hidden');
+      document.getElementById('main-section').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      alert('Connecté !');
+    } catch(err){ alert(err.message); }
+  }
+
+  function logout() {
+    auth.signOut();
+    currentUser = { uid:'', name:'', photoURL:'', status:'' };
+    document.getElementById('main-section').classList.add('hidden');
+    document.getElementById('auth-section').classList.remove('hidden');
+    document.getElementById('logoutBtn').classList.add('hidden');
+  }
+
+  async function createPost() {
+    const content = document.getElementById('postContent').value;
+    const file = document.getElementById('postImage').files[0];
+    let imageURL='';
+    if(file){
+      const storageRef = storage.ref('posts/'+file.name);
+      await storageRef.put(file);
+      imageURL = await storageRef.getDownloadURL();
+    }
+    if(!content && !imageURL){ alert('Écris ou ajoute une image !'); return; }
+    await db.collection('posts').add({
+      content,
+      imageURL,
+      timestamp: new Date(),
+      authorName: currentUser.name,
+      authorPhoto: currentUser.photoURL,
+      status: currentUser.status,
+      likes:0
+    });
+    document.getElementById('postContent').value='';
+    document.getElementById('postImage').value='';
+  }
+
+  function showFeed(){ document.getElementById('feed-section').style.display='grid'; }
+  function showProfile(){ alert('Fonction profil à compléter'); }
+
+  // Affichage feed avec likes et commentaires
+  db.collection('posts').orderBy('timestamp','desc').onSnapshot(snapshot=>{
+    const feed = document.getElementById('feed-section');
+    const postCreatorHTML = feed.querySelector('#post-creator').outerHTML;
+    feed.innerHTML='<div id="post-creator">'+postCreatorHTML+'</div>';
+    snapshot.forEach(doc=>{
+      const data = doc.data();
+      const div = document.createElement('div');
+      div.className='post';
+      div.innerHTML=`
+        <div class="post-header">
+          <img src="${data.authorPhoto}" alt="photo">
+          <strong>${data.authorName}</strong>
+          <span style="color:#E60023; margin-left:5px;">${data.status}</span>
+          • <span>${data.likes} Likes • Followers</span>
+        </div>
+        <p>${data.content}</p>
+        ${data.imageURL? `<img src="${data.imageURL}">` : ''}
+        <div class="post-actions">
+          <button onclick="likePost('${doc.id}',this)">❤️ J’aime</button>
+          <button onclick="commentPost('${doc.id}')">💬 Commenter</button>
+          <button onclick="copyLink('${doc.id}')">🔗 Copier lien</button>
+        </div>
+        <div id="comments-${doc.id}"></div>
+      `;
+      feed.appendChild(div);
+
+      db.collection('posts').doc(doc.id).collection('comments')
+        .orderBy('timestamp','asc')
+        .onSnapshot(commSnap=>{
+          const commDiv = document.getElementById('comments-'+doc.id);
+          commDiv.innerHTML='';
+          commSnap.forEach(c=>{
+            const cd=c.data();
+            const cdiv=document.createElement('div');
+            cdiv.className='comment';
+            cdiv.innerHTML=`<img src="${cd.authorPhoto}" alt="photo"><span>${cd.authorName}: ${cd.content}</span>`;
+            commDiv.appendChild(cdiv);
+          });
+        });
+    });
+  });
+
+  async function likePost(postId,btn){
+    const postRef=db.collection('posts').doc(postId);
+    const doc = await postRef.get();
+    const likes = doc.data().likes + 1;
+    await postRef.update({ likes });
+  }
+
+  function commentPost(postId){
+    const comment = prompt('Écris ton commentaire avec tous les emojis !');
+    if(comment){
+      db.collection('posts').doc(postId).collection('comments').add({
+        content: comment,
+        timestamp: new Date(),
+        authorName: currentUser.name,
+        authorPhoto: currentUser.photoURL
+      });
+    }
+  }
+
+  function copyLink(postId){
+    const link = window.location.href + '#post-' + postId;
+    navigator.clipboard.writeText(link);
+    alert('Lien copié !');
+  }
+
+</script>
+
+</body>
+</html>
